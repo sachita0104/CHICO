@@ -1,410 +1,183 @@
-// =======================================================
-// CHICO — PART 1: CORE GAME ENGINE (Sachita)
-// Built with DOM selection, events, arrays, if/else & functions
-// =======================================================
-
-// 1. DOM SELECTION (same as Session 18)
-const canvas = document.getElementById("game-canvas");
-const ctx = canvas.getContext("2d");
-
-const scoreEl = document.querySelector("#score");
-const bestScoreEl = document.querySelector("#best-score");
-const micFillEl = document.querySelector("#mic-meter-fill");
-const startScreen = document.querySelector("#start-screen");
-const gameoverScreen = document.querySelector("#gameover-screen");
-
-const voiceBtn = document.querySelector("#btn-mode-voice");
-const tapBtn = document.querySelector("#btn-mode-tap");
-const startBtn = document.querySelector("#btn-start");
-const restartBtn = document.querySelector("#btn-restart");
-
-// 2. GAME STATE (variables + localStorage)
-let gameState = "start"; // "start" | "playing" | "gameover"
-let useVoiceMode = true;
-let score = 0;
-let bestScore = Number(localStorage.getItem("chico_best")) || 0;
-bestScoreEl.textContent = bestScore;
-
-// Player object (Santa)
-const santa = {
-  x: 110,
-  y: 200,
-  w: 36,
-  h: 36,
-  vy: 0,
-  gravity: 0.45,
-  jumpPower: -8.5
-};
-
-// Arrays to store moving chimneys, gifts, and snow particles
-let chimneys = [];
-let gifts = [];
-let particles = [];
-let frameCount = 0;
-
-// 3. EVENT LISTENERS (DOM + keyboard + canvas tap)
-voiceBtn.addEventListener("click", () => {
-  useVoiceMode = true;
-  voiceBtn.classList.add("active");
-  tapBtn.classList.remove("active");
-});
-
-tapBtn.addEventListener("click", () => {
-  useVoiceMode = false;
-  tapBtn.classList.add("active");
-  voiceBtn.classList.remove("active");
-});
-
-startBtn.addEventListener("click", startGame);
-restartBtn.addEventListener("click", startGame);
-
-window.addEventListener("keydown", (event) => {
-  if (event.code === "Space" && gameState === "playing") {
-    event.preventDefault(); // stops page scroll
-    jumpSanta();
-  }
-});
-
-canvas.addEventListener("click", () => {
-  if (gameState === "playing" && !useVoiceMode) {
-    jumpSanta();
-  }
-});
-
-// 4. CORE ACTIONS
-async function startGame() {
-  if (useVoiceMode) {
-    await initMic(); // Member 2's mic setup
-  }
-
-  // Reset state
-  score = 0;
-  frameCount = 0;
-  chimneys = [];
-  gifts = [];
-  particles = [];
-  santa.y = 200;
-  santa.vy = 0;
-
-  scoreEl.textContent = "0";
-  startScreen.classList.add("hidden");
-  gameoverScreen.classList.add("hidden");
-
-  gameState = "playing";
-  requestAnimationFrame(gameLoop);
-}
-
-function jumpSanta() {
-  santa.vy = santa.jumpPower;
-  playJump(); // Member 2's sound
-}
-
-function getRewardTier(points) {
-  if (points >= 500) return { tier: "Santa's VIP", code: "CHICO50 (Free Gift Box!)" };
-  if (points >= 250) return { tier: "Gift Collector", code: "CHICO20 (20% OFF)" };
-  if (points >= 100) return { tier: "Chimney Jumper", code: "CHICO10 (10% OFF)" };
-  return { tier: "Snowflake Starter", code: "Score 100+ to unlock a reward!" };
-}
-
-function endGame() {
-  gameState = "gameover";
-  playGameOver(); // Member 2's sound
-
-  if (score > bestScore) {
-    bestScore = score;
-    localStorage.setItem("chico_best", bestScore);
-    bestScoreEl.textContent = bestScore;
-  }
-
-  const reward = getRewardTier(score);
-  document.querySelector("#final-score").textContent = score;
-  document.querySelector("#final-best").textContent = bestScore;
-  document.querySelector("#reward-tier").textContent = reward.tier;
-  document.querySelector("#reward-code").textContent = reward.code;
-
-  gameoverScreen.classList.remove("hidden");
-}
-
-function isHit(a, b) {
-  return (
-    a.x < b.x + b.w &&
-    a.x + a.w > b.x &&
-    a.y < b.y + b.h &&
-    a.y + a.h > b.y
-  );
-}
-
-// 5. MAIN LOOP (runs every frame while playing)
-function gameLoop() {
-  if (gameState !== "playing") return;
-  frameCount++;
-
-  // Voice trigger (with cooldown so 1 shout = 1 hop)
-  if (useVoiceMode) {
-    const vol = getMicVolume();
-    micFillEl.style.width = Math.min(100, vol * 2) + "%";
-    if (vol > 25 && santa.vy > 0) {
-      jumpSanta();
-    }
-  }
-
-  // Gravity & bounds check
-  santa.vy += santa.gravity;
-  santa.y += santa.vy;
-  if (santa.y < 0 || santa.y + santa.h > canvas.height) {
-    return endGame();
-  }
-
-  // Spawn chimney + gift pair
-  if (frameCount % 100 === 0) {
-    const gap = 135;
-    const topHeight = 60 + Math.random() * 150;
-    const bottomY = topHeight + gap;
-
-    chimneys.push({ x: canvas.width, y: 0, w: 60, h: topHeight });
-    chimneys.push({
-      x: canvas.width,
-      y: bottomY,
-      w: 60,
-      h: canvas.height - bottomY
-    });
-
-    const isSpecial = Math.random() < 0.3;
-    gifts.push({
-      x: canvas.width + 14,
-      y: topHeight + gap / 2 - 12,
-      w: isSpecial ? 26 : 20,
-      h: isSpecial ? 26 : 20,
-      special: isSpecial
-    });
-  }
-
-  // Clear canvas
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-  // Move & draw chimneys + check collision
-  ctx.fillStyle = "#426B59";
-  for (let i = chimneys.length - 1; i >= 0; i--) {
-    const c = chimneys[i];
-    c.x -= 3;
-    ctx.fillRect(c.x, c.y, c.w, c.h);
-
-    if (isHit(santa, c)) {
-      return endGame();
-    }
-    if (c.x + c.w < 0) {
-      chimneys.splice(i, 1);
-    }
-  }
-
-  // Move, draw & collect gifts
-  for (let i = gifts.length - 1; i >= 0; i--) {
-    const g = gifts[i];
-    g.x -= 3;
-    ctx.fillStyle = g.special ? "#F4A261" : "#E85D04";
-    ctx.fillRect(g.x, g.y, g.w, g.h);
-
-    if (isHit(santa, g)) {
-      if (g.special) {
-        score += 30;
-        playSpecialGift();
-        spawnSnow(g.x, g.y); // Member 2's snow sprinkle
-      } else {
-        score += 10;
-        playGift();
-      }
-      scoreEl.textContent = score;
-      gifts.splice(i, 1);
-      continue;
-    }
-
-    if (g.x + g.w < 0) {
-      gifts.splice(i, 1);
-    }
-  }
-
-  // Draw Santa placeholder
-  ctx.fillStyle = "#EAF0F7";
-  ctx.fillRect(santa.x, santa.y, santa.w, santa.h);
-
-  // Draw snow particles (Member 2)
-  updateAndDrawSnow();
-
-  requestAnimationFrame(gameLoop);
-}
-
 // ============================================================================
-// CHICO CAFE — SANTA'S COFFEE RUN (script.js)
-// Audio, Mic & Snow FX// Basic JavaScript (Functions, Arrays, Loops, DOM Manipulation, Async/Await)
+// CHICO — SANTA'S COFFEE RUN (script.js)
 // ============================================================================
 
-// --- 1. DOM ELEMENTS FROM index.html ---
 const gameWorld = document.getElementById("game-world");
+const santaEl = document.getElementById("santa-player");
+const obstaclesLayer = document.querySelector(".obstacles-layer");
+const collectiblesLayer = document.querySelector(".collectibles-layer");
+
+const scoreEl = document.getElementById("score-value");
+const streakEl = document.getElementById("streak-value");
 const voiceMeterFill = document.getElementById("voice-meter-fill");
 
-// --- 2. SHARED STATE VARIABLES ---
+const startScreen = document.getElementById("start-screen");
+const gameoverModal = document.getElementById("gameover-modal");
+const finalScoreEl = document.getElementById("final-score");
+const bestStreakEl = document.getElementById("best-streak");
+const rewardTitleEl = document.getElementById("reward-title");
+const rewardCodeEl = document.getElementById("reward-code");
+
+const startMicBtn = document.getElementById("btn-start-mic");
+const startKeysBtn = document.getElementById("btn-start-keys");
+const restartBtn = document.getElementById("btn-restart");
+const switchVoiceBtn = document.getElementById("btn-switch-voice");
+const switchKeysBtn = document.getElementById("btn-switch-keys");
+const returnMenuBtn = document.getElementById("btn-return-menu");
+
 let audioCtx = null;
 let micStream = null;
 let micAnalyser = null;
 let micDataArray = null;
 let micActive = false;
 
-let roomNoiseThreshold = 18; // Ignores quiet background noise (0 to 100)
-const LOUD_HO_THRESHOLD = 45; // Matches .meter-threshold-marker (45%) in style.css
-let sfxMuted = false;
+const roomNoiseThreshold = 18;
+const LOUD_HO_THRESHOLD = 45;
+const sfxMuted = false;
 
-let snowParticles = []; // Array of active snow sprinkle DOM particles
+let snowParticles = [];
 let snowLoopRunning = false;
 
-// --- 3. WEB AUDIO API HELPERS (NO MP3 FILES) ---
+const WORLD_WIDTH = 900;
+const WORLD_HEIGHT = 600;
+const GROUND_HEIGHT = 54;
+const CHIMNEY_WIDTH = 78;
+const CHIMNEY_SPACING = 285;
+
+let gameState = "start";
+let useVoiceMode = false;
+let animFrameId = null;
+
+let score = 0;
+let streak = 0;
+let bestStreak = Number(localStorage.getItem("chico_best_streak")) || 0;
+let bestScore = Number(localStorage.getItem("chico_best")) || 0;
+let frameCount = 0;
+let lastVoiceHopFrame = -25;
+
+const santa = {
+  x: 115,
+  y: 235,
+  w: 64,
+  h: 56,
+  vy: 0,
+  gravity: 0.42,
+  softJump: -7.6,
+  loudJump: -10.4
+};
+
+let chimneyPairs = [];
+let collectibles = [];
+
+function getWorldWidth() {
+  return gameWorld && gameWorld.clientWidth ? gameWorld.clientWidth : WORLD_WIDTH;
+}
+
+function getPlayableBottom() {
+  const h = gameWorld && gameWorld.clientHeight ? gameWorld.clientHeight : WORLD_HEIGHT;
+  return h - GROUND_HEIGHT;
+}
+
 function getAudioContext() {
   if (!audioCtx) {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (AudioContextClass) {
-      audioCtx = new AudioContextClass();
-    }
+    if (AudioContextClass) audioCtx = new AudioContextClass();
   }
-
-  // Resume audio after first user click/tap
   if (audioCtx && audioCtx.state === "suspended") {
     audioCtx.resume().catch(function () {});
   }
-
   return audioCtx;
 }
 
 function playTone(frequency, duration, waveType, volume) {
   if (sfxMuted) return;
-
   const ctx = getAudioContext();
   if (!ctx) return;
 
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
-
   osc.type = waveType || "sine";
   osc.frequency.value = frequency;
 
-  gain.gain.setValueAtTime(volume || 0.15, ctx.currentTime);
+  gain.gain.setValueAtTime(volume || 0.14, ctx.currentTime);
   gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
 
   osc.connect(gain);
   gain.connect(ctx.destination);
-
   osc.start();
   osc.stop(ctx.currentTime + duration);
 }
 
-// ============================================================================
-// 4. MIC CONTROL — initMic() & getMicVolume()
-// ============================================================================
+function playJump(isLoud) {
+  playTone(isLoud ? 380 : 300, 0.12, "triangle", 0.15);
+  setTimeout(function () {
+    playTone(isLoud ? 620 : 480, 0.1, "triangle", 0.13);
+  }, 55);
+}
 
-// Call this when #btn-start-mic ("Play with Voice") is clicked.
-// Optional: pass a room-noise slider id if you add an <input type="range">.
-async function initMic(sliderId) {
-  if (sliderId) {
-    const slider = document.getElementById(sliderId);
-    if (slider) {
-      roomNoiseThreshold = Number(slider.value) || 18;
-      slider.addEventListener("input", function () {
-        roomNoiseThreshold = Number(slider.value) || 18;
-      });
-    }
-  }
+function playGift() { playTone(660, 0.12, "sine", 0.15); }
 
+function playSpecialGift() {
+  [523, 659, 784, 1046].forEach(function (note, idx) {
+    setTimeout(function () { playTone(note, 0.14, "triangle", 0.15); }, idx * 70);
+  });
+}
+
+function playGameOver() {
+  [659, 587, 523, 392].forEach(function (note, idx) {
+    setTimeout(function () { playTone(note, 0.18, "triangle", 0.14); }, idx * 110);
+  });
+}
+
+async function initMic() {
   const ctx = getAudioContext();
-  if (!ctx || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    micActive = false;
-    return false;
-  }
-
+  if (!ctx || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return false;
   try {
     micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const source = ctx.createMediaStreamSource(micStream);
-
     micAnalyser = ctx.createAnalyser();
     micAnalyser.fftSize = 256;
     source.connect(micAnalyser);
-
     micDataArray = new Uint8Array(micAnalyser.fftSize);
     micActive = true;
     return true;
-  } catch (error) {
+  } catch (err) {
+    console.warn("Mic unavailable:", err);
     micActive = false;
     return false;
   }
 }
 
-// Stops the microphone stream cleanly
 function stopMic() {
   if (micStream) {
-    micStream.getTracks().forEach(function (track) {
-      track.stop();
-    });
+    micStream.getTracks().forEach(function (t) { t.stop(); });
     micStream = null;
   }
   micAnalyser = null;
   micDataArray = null;
   micActive = false;
-
-  if (voiceMeterFill) {
-    voiceMeterFill.style.width = "0%";
-  }
+  if (voiceMeterFill) voiceMeterFill.style.width = "0%";
 }
 
-// Optional helper to update room-noise threshold from code
-function setNoiseThreshold(value) {
-  roomNoiseThreshold = Number(value) || 18;
-}
-
-// Call this every frame inside the game loop.
-// Updates #voice-meter-fill automatically and returns loudness (0 to 100).
-// Returns 0 when below roomNoiseThreshold; >= 45 means "Loud HO!" super hop.
 function getMicVolume() {
-  if (!micActive || !micAnalyser || !micDataArray) {
-    return 0;
-  }
-
+  if (!micActive || !micAnalyser || !micDataArray) return 0;
   micAnalyser.getByteTimeDomainData(micDataArray);
-
   let total = 0;
   for (let i = 0; i < micDataArray.length; i++) {
-    // 128 is silence in byte time-domain audio data
     total += Math.abs(micDataArray[i] - 128);
   }
-
-  const average = total / micDataArray.length;
-  const volume = Math.min(100, Math.round(average * 4));
-
-  // Update the HUD voice meter bar in index.html
-  if (voiceMeterFill) {
-    voiceMeterFill.style.width = volume + "%";
-  }
-
-  if (volume < roomNoiseThreshold) {
-    return 0;
-  }
-
-  return volume;
+  const volume = Math.min(100, Math.round((total / micDataArray.length) * 4));
+  if (voiceMeterFill) voiceMeterFill.style.width = volume + "%";
+  return volume < roomNoiseThreshold ? 0 : volume;
 }
 
-// ============================================================================
-// 5. SNOW SPRINKLE FX — spawnSnow(x, y) (DOM Particles inside #game-world)
-// ============================================================================
-
-// Call spawnSnow(x, y) when Santa collects a special gift (.collectible-mocha).
-// x and y are coordinates inside #game-world (e.g. left and top of the gift).
 function spawnSnow(x, y) {
   if (!gameWorld) return;
-
   const colors = ["#FFFFFF", "#DCEBE2", "#F3D97D", "#D4AF37"];
-
   for (let i = 0; i < 24; i++) {
     const angle = (Math.PI * 2 * i) / 24;
     const speed = 1.6 + Math.random() * 3.4;
     const size = 4 + Math.random() * 5;
-
-    // Create a snowflake dot in the DOM
     const dot = document.createElement("div");
     dot.style.position = "absolute";
     dot.style.left = x + "px";
@@ -413,23 +186,17 @@ function spawnSnow(x, y) {
     dot.style.height = size + "px";
     dot.style.borderRadius = "50%";
     dot.style.backgroundColor = colors[i % colors.length];
-    dot.style.boxShadow = "0 0 6px " + colors[i % colors.length];
     dot.style.pointerEvents = "none";
     dot.style.zIndex = "15";
-
     gameWorld.appendChild(dot);
 
     snowParticles.push({
-      el: dot,
-      x: x,
-      y: y,
+      el: dot, x: x, y: y,
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed - 1.8,
       life: 45
     });
   }
-
-  // Start animating particles if the loop is not already running
   if (!snowLoopRunning) {
     snowLoopRunning = true;
     animateSnowParticles();
@@ -439,72 +206,285 @@ function spawnSnow(x, y) {
 function animateSnowParticles() {
   for (let i = snowParticles.length - 1; i >= 0; i--) {
     const p = snowParticles[i];
-
     p.x += p.vx;
     p.y += p.vy;
-    p.vy += 0.1; // Gentle gravity
+    p.vy += 0.1;
     p.life--;
-
     if (p.life <= 0) {
       p.el.remove();
       snowParticles.splice(i, 1);
       continue;
     }
-
     p.el.style.left = p.x + "px";
     p.el.style.top = p.y + "px";
     p.el.style.opacity = String(p.life / 45);
   }
+  if (snowParticles.length > 0) requestAnimationFrame(animateSnowParticles);
+  else snowLoopRunning = false;
+}
 
-  if (snowParticles.length > 0) {
-    requestAnimationFrame(animateSnowParticles);
-  } else {
-    snowLoopRunning = false;
+function clearEntities() {
+  if (obstaclesLayer) obstaclesLayer.innerHTML = "";
+  if (collectiblesLayer) collectiblesLayer.innerHTML = "";
+  chimneyPairs = [];
+  collectibles = [];
+}
+
+function canSpawnChimney() {
+  if (chimneyPairs.length === 0) return true;
+  const lastPair = chimneyPairs[chimneyPairs.length - 1];
+  return lastPair.x <= getWorldWidth() - CHIMNEY_SPACING;
+}
+
+function createChimneyElement(topH, bottomH, leftX, zIndex) {
+  const pair = document.createElement("div");
+  pair.className = "chimney-pair";
+  pair.style.left = leftX + "px";
+  pair.style.zIndex = String(zIndex);
+
+  const topEl = document.createElement("div");
+  topEl.className = "chimney-top";
+  topEl.style.height = topH + "px";
+  topEl.innerHTML = '<div class="chimney-brick-body"></div><div class="chimney-cap"><div class="chimney-gold-trim"></div><div class="chimney-snow"></div></div>';
+
+  const bottomEl = document.createElement("div");
+  bottomEl.className = "chimney-bottom";
+  bottomEl.style.height = bottomH + "px";
+  bottomEl.innerHTML = '<div class="chimney-cap"><div class="chimney-snow"></div><div class="chimney-gold-trim"></div></div><div class="chimney-brick-body"></div>';
+
+  pair.appendChild(topEl);
+  pair.appendChild(bottomEl);
+  obstaclesLayer.appendChild(pair);
+  return pair;
+}
+
+function createCollectibleElement(isSpecial, leftX, topY) {
+  const el = document.createElement("div");
+  el.className = isSpecial ? "collectible-mocha" : "collectible-bean";
+  el.style.left = leftX + "px";
+  el.style.top = topY + "px";
+  el.innerHTML = isSpecial
+    ? '<svg viewBox="0 0 44 48" class="collectible-svg"><path d="M12,18 C12,11 18,9 22,10 C25,5 32,9 32,18 Z" fill="#FFFFFF" stroke="#231107" stroke-width="2.2" /><polygon points="11,18 33,18 29,42 15,42" fill="#C41E3A" stroke="#231107" stroke-width="2.4" /><rect x="9.5" y="16" width="25" height="4.5" rx="2" fill="#D4AF37" stroke="#231107" stroke-width="2" /></svg>'
+    : '<svg viewBox="0 0 40 40" class="collectible-svg"><g transform="rotate(-24 20 20)"><ellipse cx="20" cy="20" rx="11" ry="15" fill="#D4AF37" stroke="#231107" stroke-width="2.6" /><path d="M20,6 C15,14 25,26 20,34" fill="none" stroke="#231107" stroke-width="2.6" /></g></svg>';
+  collectiblesLayer.appendChild(el);
+  return el;
+}
+
+function spawnWave() {
+  if (!obstaclesLayer || !collectiblesLayer) return;
+  const playableBottom = getPlayableBottom();
+  const worldWidth = getWorldWidth();
+  const gap = 165;
+  const minTop = 75;
+  const maxTop = playableBottom - gap - 85;
+  const topH = Math.round(minTop + Math.random() * Math.max(40, maxTop - minTop));
+  const bottomH = Math.max(60, playableBottom - topH - gap);
+  const spawnX = worldWidth + 24;
+  const zIndex = chimneyPairs.length % 2 === 0 ? 4 : 3;
+
+  const el = createChimneyElement(topH, bottomH, spawnX, zIndex);
+  chimneyPairs.push({
+    el: el, x: spawnX, w: CHIMNEY_WIDTH,
+    topH: topH, bottomY: playableBottom - bottomH, bottomH: bottomH,
+    passed: false
+  });
+
+  const isSpecial = Math.random() < 0.3;
+  const giftY = topH + gap / 2 - 22;
+  const giftX = spawnX + 18;
+  const giftEl = createCollectibleElement(isSpecial, giftX, giftY);
+  collectibles.push({ el: giftEl, x: giftX, y: giftY, w: 40, h: 40, special: isSpecial });
+}
+
+async function startGame(voiceMode) {
+  if (animFrameId) {
+    cancelAnimationFrame(animFrameId);
+    animFrameId = null;
   }
+
+  useVoiceMode = Boolean(voiceMode);
+  if (useVoiceMode) {
+    const ok = await initMic();
+    if (!ok) useVoiceMode = false;
+  } else {
+    stopMic();
+  }
+
+  clearEntities();
+  score = 0;
+  streak = 0;
+  frameCount = 0;
+  lastVoiceHopFrame = -25;
+  santa.y = 235;
+  santa.vy = 0;
+
+  if (scoreEl) scoreEl.textContent = "0";
+  if (streakEl) streakEl.textContent = "0";
+  if (gameWorld) gameWorld.classList.remove("caffeine-rush");
+
+  if (santaEl) {
+    santaEl.style.left = santa.x + "px";
+    santaEl.style.top = santa.y + "px";
+    santaEl.className = "santa-playing santa-fly";
+  }
+
+  if (startScreen) startScreen.classList.add("hidden");
+  if (gameoverModal) gameoverModal.classList.add("hidden");
+
+  gameState = "playing";
+  spawnWave();
+  animFrameId = requestAnimationFrame(gameLoop);
 }
 
-// ============================================================================
-// 6. SOUND EFFECTS — Generated in Code (Zero MP3s)
-// ============================================================================
-
-// Pass true for a "Loud HO!" boost jump, or leave empty for a regular hop
-function playJump(isLoud) {
-  const startFreq = isLoud ? 380 : 300;
-  const endFreq = isLoud ? 620 : 480;
-
-  playTone(startFreq, 0.12, "triangle", 0.15);
-  setTimeout(function () {
-    playTone(endFreq, 0.1, "triangle", 0.13);
-  }, 55);
+function jumpSanta(isLoud) {
+  santa.vy = isLoud ? santa.loudJump : santa.softJump;
+  if (santaEl) {
+    santaEl.classList.remove("santa-fly", "santa-dive", "santa-boost");
+    santaEl.classList.add("santa-playing", isLoud ? "santa-boost" : "santa-fly");
+  }
+  playJump(Boolean(isLoud));
 }
 
-// Regular gift / coffee bean (.collectible-bean) pickup chime
-function playGift() {
-  playTone(660, 0.12, "sine", 0.15);
+function getRewardTier(points) {
+  if (points >= 200) return { title: "Free Holiday Peppermint Mocha", code: "CHICO-HOHO50" };
+  if (points >= 100) return { title: "20% Off Cafe Order", code: "CHICO-HOHO20" };
+  if (points >= 40) return { title: "10% Off Holiday Treat", code: "CHICO-HOHO10" };
+  return { title: "Score 40+ to Unlock a Voucher", code: "CHICO-RUN" };
 }
 
-// Special gift (.collectible-mocha) sparkling holiday arpeggio
-function playSpecialGift() {
-  const notes = [523, 659, 784, 1046];
-  notes.forEach(function (note, index) {
-    setTimeout(function () {
-      playTone(note, 0.14, "triangle", 0.15);
-    }, index * 70);
+function endGame() {
+  if (gameState === "gameover") return;
+  gameState = "gameover";
+
+  if (animFrameId) {
+    cancelAnimationFrame(animFrameId);
+    animFrameId = null;
+  }
+  stopMic();
+  playGameOver();
+
+  if (score > bestScore) { bestScore = score; localStorage.setItem("chico_best", String(bestScore)); }
+  if (streak > bestStreak) { bestStreak = streak; localStorage.setItem("chico_best_streak", String(bestStreak)); }
+
+  const reward = getRewardTier(score);
+  if (finalScoreEl) finalScoreEl.textContent = String(score);
+  if (bestStreakEl) bestStreakEl.textContent = String(bestStreak);
+  if (rewardTitleEl) rewardTitleEl.textContent = reward.title;
+  if (rewardCodeEl) rewardCodeEl.textContent = reward.code;
+
+  if (santaEl) {
+    santaEl.classList.remove("santa-fly", "santa-boost");
+    santaEl.classList.add("santa-playing", "santa-dive");
+  }
+  if (gameoverModal) gameoverModal.classList.remove("hidden");
+}
+
+function rectsOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
+  return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+}
+
+function gameLoop() {
+  if (gameState !== "playing") return;
+  frameCount++;
+
+  if (useVoiceMode) {
+    const vol = getMicVolume();
+    if (vol > 0 && santa.vy > -1 && frameCount - lastVoiceHopFrame > 14) {
+      lastVoiceHopFrame = frameCount;
+      jumpSanta(vol >= LOUD_HO_THRESHOLD);
+    }
+  }
+
+  santa.vy += santa.gravity;
+  santa.y += santa.vy;
+  const playableBottom = getPlayableBottom();
+
+  if (santaEl) {
+    santaEl.style.top = santa.y + "px";
+    if (santa.vy > 5.5 && !santaEl.classList.contains("santa-boost")) {
+      santaEl.classList.remove("santa-fly");
+      santaEl.classList.add("santa-dive");
+    }
+  }
+
+  if (santa.y < 0 || santa.y + santa.h >= playableBottom) {
+    endGame();
+    return;
+  }
+
+  if (canSpawnChimney()) spawnWave();
+  const speed = streak >= 5 ? 4.4 : 3.2;
+
+  for (let i = chimneyPairs.length - 1; i >= 0; i--) {
+    const pair = chimneyPairs[i];
+    pair.x -= speed;
+    pair.el.style.left = pair.x + "px";
+
+    const hitTop = rectsOverlap(santa.x + 8, santa.y + 6, santa.w - 16, santa.h - 10, pair.x, 0, pair.w, pair.topH);
+    const hitBottom = rectsOverlap(santa.x + 8, santa.y + 6, santa.w - 16, santa.h - 10, pair.x, pair.bottomY, pair.w, pair.bottomH);
+    if (hitTop || hitBottom) { endGame(); return; }
+
+    if (!pair.passed && pair.x + pair.w < santa.x) {
+      pair.passed = true;
+      score += 5;
+      streak += 1;
+      if (scoreEl) scoreEl.textContent = String(score);
+      if (streakEl) streakEl.textContent = String(streak);
+      if (gameWorld) gameWorld.classList.toggle("caffeine-rush", streak >= 5);
+    }
+
+    if (pair.x + pair.w < -140) { pair.el.remove(); chimneyPairs.splice(i, 1); }
+  }
+
+  for (let i = collectibles.length - 1; i >= 0; i--) {
+    const item = collectibles[i];
+    item.x -= speed;
+    item.el.style.left = item.x + "px";
+
+    if (rectsOverlap(santa.x, santa.y, santa.w, santa.h, item.x, item.y, item.w, item.h)) {
+      if (item.special) { score += 30; streak += 2; playSpecialGift(); spawnSnow(item.x + 20, item.y + 20); }
+      else { score += 10; streak += 1; playGift(); }
+      if (scoreEl) scoreEl.textContent = String(score);
+      if (streakEl) streakEl.textContent = String(streak);
+      if (gameWorld) gameWorld.classList.toggle("caffeine-rush", streak >= 5);
+      item.el.remove();
+      collectibles.splice(i, 1);
+      continue;
+    }
+
+    if (item.x + item.w < -100) { item.el.remove(); collectibles.splice(i, 1); }
+  }
+
+  animFrameId = requestAnimationFrame(gameLoop);
+}
+
+if (startMicBtn) startMicBtn.addEventListener("click", function () { startGame(true); });
+if (startKeysBtn) startKeysBtn.addEventListener("click", function () { startGame(false); });
+if (restartBtn) restartBtn.addEventListener("click", function () { startGame(useVoiceMode); });
+if (switchVoiceBtn) switchVoiceBtn.addEventListener("click", function () { startGame(true); });
+if (switchKeysBtn) switchKeysBtn.addEventListener("click", function () { startGame(false); });
+
+if (returnMenuBtn) {
+  returnMenuBtn.addEventListener("click", function () {
+    if (animFrameId) { cancelAnimationFrame(animFrameId); animFrameId = null; }
+    stopMic();
+    clearEntities();
+    gameState = "start";
+    if (gameoverModal) gameoverModal.classList.add("hidden");
+    if (startScreen) startScreen.classList.remove("hidden");
   });
 }
 
-// Game over descending holiday melody
-function playGameOver() {
-  const notes = [659, 587, 523, 392];
-  notes.forEach(function (note, index) {
-    setTimeout(function () {
-      playTone(note, 0.18, "triangle", 0.14);
-    }, index * 110);
-  });
-}
+window.addEventListener("keydown", function (event) {
+  if ((event.code === "Space" || event.code === "ArrowUp") && gameState === "playing") {
+    event.preventDefault();
+    jumpSanta(false);
+  }
+});
 
-// Optional mute toggle helper
-function toggleMute() {
-  sfxMuted = !sfxMuted;
-  return sfxMuted;
+if (gameWorld) {
+  gameWorld.addEventListener("click", function (event) {
+    if (event.target.closest("button")) return;
+    if (gameState === "playing" && !useVoiceMode) jumpSanta(false);
+  });
 }
