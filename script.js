@@ -1,8 +1,6 @@
 // ============================================================================
 // CHICO CAFE — SANTA'S COFFEE RUN (script.js)
-// Member 1: Audio, Mic & Snow FX
-// Basic JavaScript (Functions, Arrays, Loops, DOM Manipulation, Async/Await)
-// Matched to sachita0104/CHICO index.html & style.css
+// Audio, Mic & Snow FX// Basic JavaScript (Functions, Arrays, Loops, DOM Manipulation, Async/Await)
 // ============================================================================
 
 // --- 1. DOM ELEMENTS FROM index.html ---
