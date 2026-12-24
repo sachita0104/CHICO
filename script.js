@@ -1,3 +1,238 @@
+// =======================================================
+// CHICO — PART 1: CORE GAME ENGINE (Sachita)
+// Built with DOM selection, events, arrays, if/else & functions
+// =======================================================
+
+// 1. DOM SELECTION (same as Session 18)
+const canvas = document.getElementById("game-canvas");
+const ctx = canvas.getContext("2d");
+
+const scoreEl = document.querySelector("#score");
+const bestScoreEl = document.querySelector("#best-score");
+const micFillEl = document.querySelector("#mic-meter-fill");
+const startScreen = document.querySelector("#start-screen");
+const gameoverScreen = document.querySelector("#gameover-screen");
+
+const voiceBtn = document.querySelector("#btn-mode-voice");
+const tapBtn = document.querySelector("#btn-mode-tap");
+const startBtn = document.querySelector("#btn-start");
+const restartBtn = document.querySelector("#btn-restart");
+
+// 2. GAME STATE (variables + localStorage)
+let gameState = "start"; // "start" | "playing" | "gameover"
+let useVoiceMode = true;
+let score = 0;
+let bestScore = Number(localStorage.getItem("chico_best")) || 0;
+bestScoreEl.textContent = bestScore;
+
+// Player object (Santa)
+const santa = {
+  x: 110,
+  y: 200,
+  w: 36,
+  h: 36,
+  vy: 0,
+  gravity: 0.45,
+  jumpPower: -8.5
+};
+
+// Arrays to store moving chimneys, gifts, and snow particles
+let chimneys = [];
+let gifts = [];
+let particles = [];
+let frameCount = 0;
+
+// 3. EVENT LISTENERS (DOM + keyboard + canvas tap)
+voiceBtn.addEventListener("click", () => {
+  useVoiceMode = true;
+  voiceBtn.classList.add("active");
+  tapBtn.classList.remove("active");
+});
+
+tapBtn.addEventListener("click", () => {
+  useVoiceMode = false;
+  tapBtn.classList.add("active");
+  voiceBtn.classList.remove("active");
+});
+
+startBtn.addEventListener("click", startGame);
+restartBtn.addEventListener("click", startGame);
+
+window.addEventListener("keydown", (event) => {
+  if (event.code === "Space" && gameState === "playing") {
+    event.preventDefault(); // stops page scroll
+    jumpSanta();
+  }
+});
+
+canvas.addEventListener("click", () => {
+  if (gameState === "playing" && !useVoiceMode) {
+    jumpSanta();
+  }
+});
+
+// 4. CORE ACTIONS
+async function startGame() {
+  if (useVoiceMode) {
+    await initMic(); // Member 2's mic setup
+  }
+
+  // Reset state
+  score = 0;
+  frameCount = 0;
+  chimneys = [];
+  gifts = [];
+  particles = [];
+  santa.y = 200;
+  santa.vy = 0;
+
+  scoreEl.textContent = "0";
+  startScreen.classList.add("hidden");
+  gameoverScreen.classList.add("hidden");
+
+  gameState = "playing";
+  requestAnimationFrame(gameLoop);
+}
+
+function jumpSanta() {
+  santa.vy = santa.jumpPower;
+  playJump(); // Member 2's sound
+}
+
+function getRewardTier(points) {
+  if (points >= 500) return { tier: "Santa's VIP", code: "CHICO50 (Free Gift Box!)" };
+  if (points >= 250) return { tier: "Gift Collector", code: "CHICO20 (20% OFF)" };
+  if (points >= 100) return { tier: "Chimney Jumper", code: "CHICO10 (10% OFF)" };
+  return { tier: "Snowflake Starter", code: "Score 100+ to unlock a reward!" };
+}
+
+function endGame() {
+  gameState = "gameover";
+  playGameOver(); // Member 2's sound
+
+  if (score > bestScore) {
+    bestScore = score;
+    localStorage.setItem("chico_best", bestScore);
+    bestScoreEl.textContent = bestScore;
+  }
+
+  const reward = getRewardTier(score);
+  document.querySelector("#final-score").textContent = score;
+  document.querySelector("#final-best").textContent = bestScore;
+  document.querySelector("#reward-tier").textContent = reward.tier;
+  document.querySelector("#reward-code").textContent = reward.code;
+
+  gameoverScreen.classList.remove("hidden");
+}
+
+function isHit(a, b) {
+  return (
+    a.x < b.x + b.w &&
+    a.x + a.w > b.x &&
+    a.y < b.y + b.h &&
+    a.y + a.h > b.y
+  );
+}
+
+// 5. MAIN LOOP (runs every frame while playing)
+function gameLoop() {
+  if (gameState !== "playing") return;
+  frameCount++;
+
+  // Voice trigger (with cooldown so 1 shout = 1 hop)
+  if (useVoiceMode) {
+    const vol = getMicVolume();
+    micFillEl.style.width = Math.min(100, vol * 2) + "%";
+    if (vol > 25 && santa.vy > 0) {
+      jumpSanta();
+    }
+  }
+
+  // Gravity & bounds check
+  santa.vy += santa.gravity;
+  santa.y += santa.vy;
+  if (santa.y < 0 || santa.y + santa.h > canvas.height) {
+    return endGame();
+  }
+
+  // Spawn chimney + gift pair
+  if (frameCount % 100 === 0) {
+    const gap = 135;
+    const topHeight = 60 + Math.random() * 150;
+    const bottomY = topHeight + gap;
+
+    chimneys.push({ x: canvas.width, y: 0, w: 60, h: topHeight });
+    chimneys.push({
+      x: canvas.width,
+      y: bottomY,
+      w: 60,
+      h: canvas.height - bottomY
+    });
+
+    const isSpecial = Math.random() < 0.3;
+    gifts.push({
+      x: canvas.width + 14,
+      y: topHeight + gap / 2 - 12,
+      w: isSpecial ? 26 : 20,
+      h: isSpecial ? 26 : 20,
+      special: isSpecial
+    });
+  }
+
+  // Clear canvas
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Move & draw chimneys + check collision
+  ctx.fillStyle = "#426B59";
+  for (let i = chimneys.length - 1; i >= 0; i--) {
+    const c = chimneys[i];
+    c.x -= 3;
+    ctx.fillRect(c.x, c.y, c.w, c.h);
+
+    if (isHit(santa, c)) {
+      return endGame();
+    }
+    if (c.x + c.w < 0) {
+      chimneys.splice(i, 1);
+    }
+  }
+
+  // Move, draw & collect gifts
+  for (let i = gifts.length - 1; i >= 0; i--) {
+    const g = gifts[i];
+    g.x -= 3;
+    ctx.fillStyle = g.special ? "#F4A261" : "#E85D04";
+    ctx.fillRect(g.x, g.y, g.w, g.h);
+
+    if (isHit(santa, g)) {
+      if (g.special) {
+        score += 30;
+        playSpecialGift();
+        spawnSnow(g.x, g.y); // Member 2's snow sprinkle
+      } else {
+        score += 10;
+        playGift();
+      }
+      scoreEl.textContent = score;
+      gifts.splice(i, 1);
+      continue;
+    }
+
+    if (g.x + g.w < 0) {
+      gifts.splice(i, 1);
+    }
+  }
+
+  // Draw Santa placeholder
+  ctx.fillStyle = "#EAF0F7";
+  ctx.fillRect(santa.x, santa.y, santa.w, santa.h);
+
+  // Draw snow particles (Member 2)
+  updateAndDrawSnow();
+
+  requestAnimationFrame(gameLoop);
+}
+
 // ============================================================================
 // CHICO CAFE — SANTA'S COFFEE RUN (script.js)
 // Audio, Mic & Snow FX// Basic JavaScript (Functions, Arrays, Loops, DOM Manipulation, Async/Await)
