@@ -55,6 +55,7 @@
    1. DESIGN TOKENS & RESET
    -------------------------------------------------------------------------- */
 :root {
+   :root {
   /* Core Brand Palette */
   --forest-green: #0A2214;
   --forest-sky-mid: #103520;
