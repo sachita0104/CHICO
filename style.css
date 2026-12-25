@@ -440,3 +440,47 @@ body {
   .instructions-panel { flex-direction: column; gap: 8px; }
   .instruction-divider { display: none; }
 }
+
+/* === MOBILE & TOUCH FIXES === */
+html, body {
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+#game-viewport,
+#game-world,
+button {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Keep the 900x600 world proportional on any screen */
+#game-viewport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  width: 100%;
+  max-width: 900px;
+}
+
+#game-world {
+  transform-origin: center center;
+}
+
+/* Compact HUD on phones */
+@media (max-width: 640px) {
+  #game-hud {
+    padding: 8px 10px !important;
+    gap: 6px !important;
+    font-size: 12px !important;
+  }
+
+  .hud-card,
+  .hud-pill {
+    padding: 4px 8px !important;
+    font-size: 11px !important;
+  }
+}

@@ -1,6 +1,3 @@
-// ============================================================================
-// CHICO — SANTA'S COFFEE RUN (script.js)
-// ============================================================================
 
 const gameWorld = document.getElementById("game-world");
 const santaEl = document.getElementById("santa-player");
@@ -487,4 +484,33 @@ if (gameWorld) {
     if (event.target.closest("button")) return;
     if (gameState === "playing" && !useVoiceMode) jumpSanta(false);
   });
+}
+
+// === AUTO-SCALE FOR MOBILE & DESKTOP ===
+function resizeGameWorld() {
+  const world = document.getElementById("game-world");
+  if (!world) return;
+
+  const scale = Math.min(
+    window.innerWidth / 900,
+    window.innerHeight / 600,
+    1 // never stretch bigger than 900x600 on desktop
+  );
+
+  world.style.transform = `scale(${scale})`;
+}
+
+window.addEventListener("resize", resizeGameWorld);
+window.addEventListener("orientationchange", resizeGameWorld);
+resizeGameWorld();
+
+// === INSTANT TOUCH JUMP ===
+const gameArea = document.getElementById("game-world");
+if (gameArea) {
+  gameArea.addEventListener("pointerdown", (e) => {
+    // Don't trigger a jump when tapping UI buttons
+    if (e.target.closest("button")) return;
+    e.preventDefault();
+    if (typeof jump === "function") jump();
+  }, { passive: false });
 }
